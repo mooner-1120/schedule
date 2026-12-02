@@ -25,7 +25,7 @@ export function Alarms() {
     }
     const id = r.target.id;
     const name = r.target.type === 'task' ? st.tasks.find((t) => t.id === id)?.title : st.events.find((e) => e.id === id)?.title;
-    return `${name ?? '삭제됨'} · ${r.offsetMin ? `${r.offsetMin >= 1440 ? `${r.offsetMin / 1440}일` : `${r.offsetMin}분`} 전` : '정시'}`;
+    return `${name ?? '삭제됨'} · ${r.offsetMin ? `${r.offsetMin >= 1440 ? `${r.offsetMin / 1440}일` : `${r.offsetMin}분`} 전` : '정시'}${r.email ? ' · 이메일' : ''}`;
   };
 
   return (

@@ -31,6 +31,7 @@ export interface DataState {
   reminders: Reminder[];
   reflections: Record<DateKey, Reflection>;
   settings: Settings;
+  settingsUpdatedAt: string;
   /** 이미 울린 알림 키 → 울린 시각(ms) */
   fired: Record<string, number>;
 
@@ -74,10 +75,12 @@ export interface ExportData {
   settings: Settings;
 }
 
+// 기본 과목은 고정 id를 써서 여러 기기에서 동기화할 때 중복되지 않게 한다
+const SEED_AT = '2026-01-01T00:00:00.000Z';
 const seedSubjects = (): Subject[] => [
-  { id: uid(), name: '국어', color: SUBJECT_COLORS[3], weeklyGoalMin: 300 },
-  { id: uid(), name: '수학', color: SUBJECT_COLORS[0], weeklyGoalMin: 480 },
-  { id: uid(), name: '영어', color: SUBJECT_COLORS[2], weeklyGoalMin: 300 },
+  { id: 'seed-korean', name: '국어', color: SUBJECT_COLORS[3], weeklyGoalMin: 300, updatedAt: SEED_AT },
+  { id: 'seed-math', name: '수학', color: SUBJECT_COLORS[0], weeklyGoalMin: 480, updatedAt: SEED_AT },
+  { id: 'seed-english', name: '영어', color: SUBJECT_COLORS[2], weeklyGoalMin: 300, updatedAt: SEED_AT },
 ];
 
 const initial = () => ({
@@ -88,6 +91,7 @@ const initial = () => ({
   reminders: [] as Reminder[],
   reflections: {} as Record<DateKey, Reflection>,
   settings: DEFAULT_SETTINGS,
+  settingsUpdatedAt: SEED_AT,
   fired: {} as Record<string, number>,
 });
 
@@ -98,17 +102,17 @@ export const useData = create<DataState>()(
 
       addSubject: (s) => {
         const id = uid();
-        set((st) => ({ subjects: [...st.subjects, { ...s, id }] }));
+        set((st) => ({ subjects: [...st.subjects, { ...s, id, updatedAt: nowIso() }] }));
         return id;
       },
       updateSubject: (id, patch) =>
-        set((st) => ({ subjects: st.subjects.map((s) => (s.id === id ? { ...s, ...patch } : s)) })),
+        set((st) => ({ subjects: st.subjects.map((s) => (s.id === id ? { ...s, ...patch, updatedAt: nowIso() } : s)) })),
       deleteSubject: (id) =>
         set((st) => ({
           subjects: st.subjects.filter((s) => s.id !== id),
           // 기록은 남기고 과목 연결만 끊는다
-          tasks: st.tasks.map((t) => (t.subjectId === id ? { ...t, subjectId: undefined } : t)),
-          events: st.events.map((e) => (e.subjectId === id ? { ...e, subjectId: undefined } : e)),
+          tasks: st.tasks.map((t) => (t.subjectId === id ? { ...t, subjectId: undefined, updatedAt: nowIso() } : t)),
+          events: st.events.map((e) => (e.subjectId === id ? { ...e, subjectId: undefined, updatedAt: nowIso() } : e)),
           sessions: st.sessions.map((s) => (s.subjectId === id ? { ...s, subjectId: undefined } : s)),
         })),
 
@@ -174,7 +178,7 @@ export const useData = create<DataState>()(
           else delete reflections[date];
           return { reflections };
         }),
-      updateSettings: (patch) => set((st) => ({ settings: { ...st.settings, ...patch } })),
+      updateSettings: (patch) => set((st) => ({ settings: { ...st.settings, ...patch }, settingsUpdatedAt: nowIso() })),
       markFired: (keys) =>
         set((st) => {
           const now = Date.now();
@@ -194,6 +198,7 @@ export const useData = create<DataState>()(
           reminders: d.reminders ?? [],
           reflections: d.reflections ?? {},
           settings: { ...DEFAULT_SETTINGS, ...d.settings },
+          settingsUpdatedAt: nowIso(),
           fired: {},
         }),
       resetAll: () => set(initial()),

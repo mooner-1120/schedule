@@ -10,6 +10,7 @@ export interface Subject {
   color: string;
   /** 주간 목표 시간(분) */
   weeklyGoalMin: number;
+  updatedAt?: string;
 }
 
 export type TaskRepeat = 'none' | 'daily' | 'weekdays' | 'weekly';
@@ -81,6 +82,8 @@ export interface Reminder {
   /** 단독 반복 요일. 비어 있으면 date 하루만 */
   days?: number[];
   date?: DateKey;
+  /** 이메일로도 받기 (로그인 시 서버가 발송) */
+  email?: boolean;
   updatedAt: string;
 }
 

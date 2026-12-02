@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { exportData, SUBJECT_COLORS, useData, type ExportData } from '../store/data';
 import { Icon, PageHead } from '../components/ui';
+import { Account } from '../components/Account';
+import { useSync } from '../lib/sync';
 import { toast } from '../lib/notify';
 import { dateKey, durationLabel, minToHHMM, todayKey } from '../lib/time';
 import type { ThemePref } from '../types';
@@ -103,7 +105,7 @@ export function Settings() {
 
       <section className="card">
         <div className="card-head"><h2>계정과 동기화</h2></div>
-        <p className="muted">지금은 회원가입 없이 이 기기 브라우저에만 저장돼요. 기기 간 동기화는 로그인 기능과 함께 추가될 예정이에요. 그 전까지는 아래 내보내기 파일로 옮길 수 있어요.</p>
+        <Account />
       </section>
 
       <section className="card">
@@ -114,7 +116,7 @@ export function Settings() {
           <button className="btn-secondary" onClick={() => fileRef.current?.click()}>백업 가져오기</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importJson(f); e.target.value = ''; }} />
         </div>
-        <button className="btn-text danger" onClick={() => confirm('모든 할 일, 일정, 기록을 지울까요? 되돌릴 수 없어요.') && st.resetAll()}>모든 데이터 초기화</button>
+        <button className="btn-text danger" onClick={() => confirm(useSync.getState().user ? '모든 할 일, 일정, 기록을 이 기기와 계정(모든 기기)에서 지울까요? 되돌릴 수 없어요.' : '모든 할 일, 일정, 기록을 지울까요? 되돌릴 수 없어요.') && st.resetAll()}>모든 데이터 초기화</button>
       </section>
     </div>
   );

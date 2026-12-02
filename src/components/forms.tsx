@@ -4,6 +4,7 @@ import { useUi } from '../store/ui';
 import type { EventKind, PlannerEvent, Task, TaskRepeat } from '../types';
 import { hhmmToMin, minToHHMM, todayKey, WEEKDAY_LABEL, weekday } from '../lib/time';
 import { Field, Modal } from './ui';
+import { useSync } from '../lib/sync';
 
 const REPEATS: { value: TaskRepeat; label: string }[] = [
   { value: 'none', label: '안 함' },
@@ -27,7 +28,7 @@ export function TaskEditor() {
 }
 
 function TaskForm({ id, defaults, onClose }: { id?: string; defaults?: Partial<Task>; onClose: () => void }) {
-  const { subjects, tasks, addTask, updateTask, deleteTask, addReminder, reminders, deleteReminder } = useData();
+  const { subjects, tasks, addTask, updateTask, deleteTask, addReminder, reminders, deleteReminder, updateReminder } = useData();
   const existing = id ? tasks.find((t) => t.id === id) : undefined;
   const base = { ...defaults, ...existing };
   const [title, setTitle] = useState(base.title ?? '');
@@ -40,6 +41,9 @@ function TaskForm({ id, defaults, onClose }: { id?: string; defaults?: Partial<T
   const [notes, setNotes] = useState(base.notes ?? '');
   const existingReminder = id ? reminders.find((r) => r.target.type === 'task' && r.target.id === id) : undefined;
   const [remind, setRemind] = useState<string>(existingReminder ? String(existingReminder.offsetMin) : '');
+  const [byEmail, setByEmail] = useState(!!existingReminder?.email);
+  const signedIn = useSync((s) => !!s.user);
+  const syncOff = useSync((s) => s.status === 'off');
 
   const save = () => {
     if (!title.trim()) return;
@@ -56,9 +60,16 @@ function TaskForm({ id, defaults, onClose }: { id?: string; defaults?: Partial<T
     let taskId = id;
     if (id) updateTask(id, data);
     else taskId = addTask(data);
-    if (existingReminder) deleteReminder(existingReminder.id);
-    if (remind !== '' && taskId)
-      addReminder({ title: '', enabled: true, target: { type: 'task', id: taskId }, offsetMin: Number(remind) });
+    // 기존 알림은 id를 유지한 채 고친다 (서버 이메일 중복 발송 방지 키가 알림 id 기준)
+    const email = (byEmail && signedIn) || undefined;
+    if (remind === '') {
+      if (existingReminder) deleteReminder(existingReminder.id);
+    } else if (existingReminder) {
+      if (existingReminder.offsetMin !== Number(remind) || !!existingReminder.email !== !!email || !existingReminder.enabled)
+        updateReminder(existingReminder.id, { offsetMin: Number(remind), email, enabled: true });
+    } else if (taskId) {
+      addReminder({ title: '', enabled: true, target: { type: 'task', id: taskId }, offsetMin: Number(remind), email });
+    }
     onClose();
   };
 
@@ -126,6 +137,12 @@ function TaskForm({ id, defaults, onClose }: { id?: string; defaults?: Partial<T
             <option value="1440">하루 전</option>
           </select>
         </Field>
+        {remind !== '' && !syncOff && (
+          <label className="check-row">
+            <input type="checkbox" checked={byEmail && signedIn} disabled={!signedIn} onChange={(e) => setByEmail(e.target.checked)} />
+            <span>이메일로도 받기{!signedIn && <small className="muted"> — 설정에서 로그인하면 쓸 수 있어요</small>}</span>
+          </label>
+        )}
         <Field label="메모">
           <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
