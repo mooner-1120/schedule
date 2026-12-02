@@ -59,7 +59,7 @@ async function push() {
   const rows = pendingPush(syncState(), meta.pushed, new Date().toISOString());
   for (let i = 0; i < rows.length; i += 500) {
     const chunk = rows.slice(i, i + 500);
-    const { error } = await supabase!.rpc('push_items', { rows: chunk });
+    const { error } = await supabase!.rpc('planner_push_items', { rows: chunk });
     if (error) throw error;
     meta.pushed = afterPush(meta.pushed, chunk);
     saveMeta();
@@ -70,7 +70,7 @@ async function pull() {
   // 트랜잭션 커밋 순서 차이로 놓치지 않도록 커서를 조금 겹쳐 읽는다 (합치기는 멱등)
   let cursor = meta.cursor ? new Date(new Date(meta.cursor).getTime() - 5000).toISOString() : null;
   for (;;) {
-    let q = supabase!.from('items').select('kind,id,data,deleted,updated_at,server_at').order('server_at').limit(1000);
+    let q = supabase!.from('planner_items').select('kind,id,data,deleted,updated_at,server_at').order('server_at').limit(1000);
     if (cursor) q = q.gt('server_at', cursor);
     const { data, error } = await q;
     if (error) throw error;
@@ -142,12 +142,13 @@ async function onUser(user: User | null) {
 
 async function loadProfile() {
   const tz = useSync.getState().timezone;
-  const { data } = await supabase!.from('profiles').select('timezone,email_enabled').maybeSingle();
+  const { data } = await supabase!.from('planner_profiles').select('timezone,email_enabled').maybeSingle();
   if (!data) {
-    await supabase!.from('profiles').insert({ timezone: tz });
+    // 로그인 이벤트가 겹쳐 두 번 불려도 충돌하지 않게 upsert
+    await supabase!.from('planner_profiles').upsert({ user_id: useSync.getState().user!.id, timezone: tz }, { onConflict: 'user_id', ignoreDuplicates: true });
   } else {
     useSync.setState({ emailEnabled: data.email_enabled });
-    if (data.timezone !== tz) await supabase!.from('profiles').update({ timezone: tz, updated_at: new Date().toISOString() }).eq('user_id', useSync.getState().user!.id);
+    if (data.timezone !== tz) await supabase!.from('planner_profiles').update({ timezone: tz, updated_at: new Date().toISOString() }).eq('user_id', useSync.getState().user!.id);
   }
 }
 
@@ -155,7 +156,7 @@ export async function setEmailEnabled(v: boolean) {
   const user = useSync.getState().user;
   if (!supabase || !user) return;
   useSync.setState({ emailEnabled: v });
-  const { error } = await supabase.from('profiles').update({ email_enabled: v, updated_at: new Date().toISOString() }).eq('user_id', user.id);
+  const { error } = await supabase.from('planner_profiles').update({ email_enabled: v, updated_at: new Date().toISOString() }).eq('user_id', user.id);
   if (error) useSync.setState({ emailEnabled: !v, error: error.message });
 }
 

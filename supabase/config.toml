@@ -1,5 +1,5 @@
 project_id = "schedule"
 
-[functions.send-reminders]
+[functions.planner-reminders]
 # pg_cron이 x-cron-secret 헤더로 호출하므로 JWT 검사는 끈다 (함수 안에서 시크릿 확인)
 verify_jwt = false

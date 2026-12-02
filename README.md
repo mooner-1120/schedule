@@ -14,7 +14,7 @@ npm test         # 동기화 로직 테스트
 npm run build    # 프로덕션 빌드 (dist/)
 ```
 
-`.env.local`에 아래 두 값을 넣으면 로그인·동기화가 켜집니다. 없으면 이 기기에만 저장하는 모드로 동작합니다.
+배포 빌드는 `.env.production`의 Supabase 설정으로 로그인·동기화가 켜집니다. 개발 서버에서도 쓰려면 `.env.local`에 같은 두 값을 넣으세요. 없으면 이 기기에만 저장하는 모드로 동작합니다.
 
 ```
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
@@ -30,37 +30,26 @@ VITE_SUPABASE_ANON_KEY=<anon public key>
 
 ### 2. 로그인·동기화·이메일 알림 (Supabase + Resend)
 
-1. [Supabase](https://supabase.com)에서 새 프로젝트를 만든다. (리전은 Northeast Asia (Seoul) 권장)
-2. [Resend](https://resend.com)에서 API 키를 만든다. 도메인을 인증하기 전에는 `onboarding@resend.dev`로 **Resend 가입 이메일에게만** 보낼 수 있다.
-3. GitHub 저장소 **Settings → Secrets and variables → Actions**에 추가:
+현재 설정 (2026-12-02 적용 완료):
 
-   | 종류 | 이름 | 값 |
-   |---|---|---|
-   | Variable | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
-   | Variable | `SUPABASE_ANON_KEY` | Project Settings → API Keys의 anon(public) 키 |
-   | Variable | `SUPABASE_PROJECT_REF` | `<project-ref>` |
-   | Variable | `EMAIL_FROM` | 예: `스터디 플래너 <onboarding@resend.dev>` |
-   | Secret | `SUPABASE_ACCESS_TOKEN` | supabase.com/dashboard/account/tokens 에서 발급 |
-   | Secret | `SUPABASE_DB_PASSWORD` | 프로젝트 생성 시 정한 DB 비밀번호 |
-   | Secret | `RESEND_API_KEY` | Resend API 키 |
-   | Secret | `CRON_SECRET` | 아무 긴 임의 문자열 |
+- Supabase 프로젝트 `abnrgvzmafxjomtzrmto` (도쿄). **다른 앱(schedule-checker)과 함께 쓰는 프로젝트**라 플래너의 모든 객체에 `planner_` 접두사를 붙였다.
+  - 테이블 `planner_items`, `planner_profiles`, `planner_email_log` / 함수 `planner_push_items` / Edge Function `planner-reminders`
+  - 크론 `planner-reminders` (5분마다), Vault 비밀 `planner_project_url`, `planner_cron_secret`
+  - 함수 시크릿 `PLANNER_RESEND_API_KEY`, `PLANNER_EMAIL_FROM`, `PLANNER_APP_URL`, `PLANNER_CRON_SECRET`
+  - Auth Redirect URLs에 `https://mooner-1120.github.io/schedule/**` 추가 (Site URL·메일 템플릿·SMTP는 다른 앱 것이라 그대로 둠)
+- 앱이 쓰는 주소와 공개(publishable) 키는 `.env.production`에 있다. 비밀 키는 절대 넣지 않는다.
+- Resend: 발송 전용 키 `study-planner (Supabase planner-reminders)`. 도메인 인증 전이라 `onboarding@resend.dev`로 **Resend 가입 이메일에게만** 보낼 수 있다.
 
-4. **Actions** 탭에서 `Deploy Supabase` 워크플로를 실행(Run workflow)한다 → DB 테이블·5분 주기 크론·이메일 함수가 배포된다. 이어서 `Deploy to GitHub Pages`도 다시 실행해 앱에 서버 주소를 넣는다.
-5. Supabase **SQL Editor**에서 한 번 실행 (크론이 함수를 부를 주소와 비밀값):
+DB나 함수를 바꾼 뒤 다시 배포하려면 `.github/workflows/supabase.yml`을 쓴다 (저장소 Variables `SUPABASE_PROJECT_REF`, `EMAIL_FROM`, Secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `RESEND_API_KEY`, `CRON_SECRET` 필요). 또는 Supabase CLI로 `supabase functions deploy planner-reminders --no-verify-jwt`.
 
-   ```sql
-   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
-   select vault.create_secret('<CRON_SECRET과 같은 값>', 'cron_secret');
-   ```
-
-6. Supabase **Authentication → URL Configuration**: Site URL과 Redirect URLs에 `https://mooner-1120.github.io/schedule/` 추가.
-7. **Authentication → Emails → Magic Link** 템플릿 본문에 `{{ .Token }}`을 넣으면 메일에 6자리 코드도 표시된다 (PWA·다른 브라우저에서 로그인할 때 필요).
-8. (권장) **Authentication → Emails → SMTP Settings**에 Resend SMTP를 넣는다. Supabase 기본 메일은 시간당 발송 수가 매우 적다.
+알아 둘 점:
+- 로그인 메일은 Supabase 기본 발송기라 **시간당 2통** 제한이 있다. 늘리려면 Authentication → SMTP에 Resend SMTP를 넣는다 (다른 앱의 로그인 메일에도 적용됨).
+- 로그인 메일에는 링크만 있으므로, 링크를 **앱을 연 같은 브라우저**에서 눌러야 한다. 홈 화면 앱(PWA)에서 로그인하려면 Magic Link 템플릿에 `{{ .Token }}`을 넣어 코드 로그인을 쓴다 (다른 앱 메일에도 코드가 표시됨).
 
 ### 이메일 알림 동작
 
 - 할 일의 알림(시작 N분 전 / 마감일 9시 기준)에서 **이메일로도 받기**를 켜면, 앱이 닫혀 있어도 서버가 메일을 보낸다.
-- `pg_cron`이 5분마다 `send-reminders` 함수를 부르고, 함수는 최근 20분 안에 울릴 때가 된 알림을 사용자 시간대 기준으로 계산해 Resend로 보낸다. `email_log`로 중복 발송을 막는다.
+- `pg_cron`이 5분마다 `planner-reminders` 함수를 부르고, 함수는 최근 20분 안에 울릴 때가 된 알림을 사용자 시간대 기준으로 계산해 Resend로 보낸다. `planner_email_log`로 중복 발송을 막는다.
 - 계산 규칙은 `supabase/functions/_shared/emailAlerts.ts` (테스트: `deno test supabase/functions/_shared/`).
 
 ## 화면 구성

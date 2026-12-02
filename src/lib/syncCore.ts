@@ -25,6 +25,11 @@ const EPOCH = '1970-01-01T00:00:00.000Z';
 export const itemKey = (kind: Kind, id: string) => `${kind}:${id}`;
 /** ISO 문자열 비교는 같은 형식일 때만 안전하므로 숫자로 비교 */
 export const ts = (iso: string) => new Date(iso).getTime();
+/** 서버는 '+00:00', 클라이언트는 'Z' 형식이라 비교·저장 전에 같은 형식으로 맞춘다 */
+export const norm = (iso: string) => {
+  const t = new Date(iso);
+  return Number.isNaN(t.getTime()) ? iso : t.toISOString();
+};
 
 export function collect(st: SyncState): Map<string, LocalItem> {
   const m = new Map<string, LocalItem>();
@@ -45,7 +50,7 @@ export function pendingPush(st: SyncState, pushed: Record<string, string>, nowIs
   const local = collect(st);
   const rows: PushRow[] = [];
   for (const [k, it] of local) {
-    if (pushed[k] !== it.updatedAt) rows.push({ kind: it.kind, id: it.id, data: it.data, deleted: false, updated_at: it.updatedAt });
+    if (pushed[k] !== norm(it.updatedAt)) rows.push({ kind: it.kind, id: it.id, data: it.data, deleted: false, updated_at: it.updatedAt });
   }
   // 서버에 있던 것이 로컬에서 사라졌으면 삭제 표시(tombstone)
   for (const k of Object.keys(pushed)) {
@@ -61,7 +66,7 @@ export function afterPush(pushed: Record<string, string>, rows: PushRow[]) {
   for (const r of rows) {
     const k = itemKey(r.kind, r.id);
     if (r.deleted) delete next[k];
-    else next[k] = r.updated_at;
+    else next[k] = norm(r.updated_at);
   }
   return next;
 }
@@ -86,12 +91,13 @@ export function mergeRemote(st: SyncState, pushed: Record<string, string>, rows:
       }
       delete nextPushed[k];
     } else {
-      if (!mine || mine.updatedAt !== r.updated_at || JSON.stringify(mine.data) !== JSON.stringify(r.data)) {
+      // 같은 수정 시각이면 같은 내용 (jsonb는 키 순서가 바뀌므로 내용 비교는 하지 않는다)
+      if (!mine || ts(mine.updatedAt) !== ts(r.updated_at)) {
         if (!upserts.has(r.kind)) upserts.set(r.kind, new Map());
         upserts.get(r.kind)!.set(r.id, r.data);
         changed = true;
       }
-      nextPushed[k] = r.updated_at;
+      nextPushed[k] = norm(r.updated_at);
     }
   }
   if (!changed) return { state: null, pushed: nextPushed };
@@ -121,7 +127,7 @@ export function mergeRemote(st: SyncState, pushed: Record<string, string>, rows:
       reminders: list('reminder', st.reminders),
       reflections,
       settings: settingsRow ? { ...st.settings, ...settingsRow } : st.settings,
-      settingsUpdatedAt: settingsRow && settingsAt ? settingsAt : st.settingsUpdatedAt,
+      settingsUpdatedAt: settingsRow && settingsAt ? norm(settingsAt) : st.settingsUpdatedAt,
     } satisfies SyncState,
     pushed: nextPushed,
   };

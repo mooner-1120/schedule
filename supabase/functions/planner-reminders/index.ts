@@ -1,5 +1,6 @@
 // 5분마다 pg_cron이 호출한다. 다가오는 할 일 알림을 이메일(Resend)로 보낸다.
-// 필요한 시크릿: RESEND_API_KEY, EMAIL_FROM, APP_URL, CRON_SECRET(권장)
+// 필요한 시크릿: PLANNER_RESEND_API_KEY, PLANNER_EMAIL_FROM, PLANNER_APP_URL, PLANNER_CRON_SECRET(권장)
+// (같은 프로젝트의 다른 앱 시크릿과 겹치지 않도록 PLANNER_ 접두사)
 // (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase가 자동으로 넣어 준다)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { emailAlertsBetween, type EmailAlert, type ReminderLike, type TaskLike } from '../_shared/emailAlerts.ts';
@@ -32,19 +33,19 @@ function render(a: EmailAlert, appUrl: string) {
 }
 
 async function sendEmail(to: string, a: EmailAlert) {
-  const { subject, html, text } = render(a, env('APP_URL'));
+  const { subject, html, text } = render(a, env('PLANNER_APP_URL'));
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env('EMAIL_FROM'), to: [to], subject, html, text }),
+    headers: { Authorization: `Bearer ${env('PLANNER_RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env('PLANNER_EMAIL_FROM'), to: [to], subject, html, text }),
   });
   if (!res.ok) throw new Error(`resend ${res.status}: ${await res.text()}`);
 }
 
 Deno.serve(async (req) => {
   // 이 함수는 "지금 보낼 때가 된" 메일만 중복 없이 보내므로 외부 호출로 해가 되지는 않지만,
-  // 호출 낭비를 막기 위해 CRON_SECRET이 설정돼 있으면 확인한다.
-  const secret = Deno.env.get('CRON_SECRET');
+  // 호출 낭비를 막기 위해 PLANNER_CRON_SECRET이 설정돼 있으면 확인한다.
+  const secret = Deno.env.get('PLANNER_CRON_SECRET');
   if (secret && req.headers.get('x-cron-secret') !== secret) {
     return new Response('unauthorized', { status: 401 });
   }
@@ -53,13 +54,13 @@ Deno.serve(async (req) => {
   const from = now - WINDOW_MS;
   const report = { users: 0, sent: 0, failed: 0, errors: [] as string[] };
 
-  const { data: profiles, error } = await sb.from('profiles').select('user_id, timezone').eq('email_enabled', true);
+  const { data: profiles, error } = await sb.from('planner_profiles').select('user_id, timezone').eq('email_enabled', true);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   for (const p of profiles ?? []) {
     try {
       const { data: remRows } = await sb
-        .from('items').select('data')
+        .from('planner_items').select('data')
         .eq('user_id', p.user_id).eq('kind', 'reminder').eq('deleted', false).eq('data->>email', 'true');
       const reminders = (remRows ?? []).map((r) => r.data as ReminderLike);
       const taskIds = [...new Set(reminders.flatMap((r) => (r.target.type === 'task' ? [r.target.id] : [])))];
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
       report.users++;
 
       const { data: taskRows } = await sb
-        .from('items').select('data')
+        .from('planner_items').select('data')
         .eq('user_id', p.user_id).eq('kind', 'task').eq('deleted', false).in('id', taskIds);
       const tasks = (taskRows ?? []).map((r) => r.data as TaskLike);
 
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
       for (const a of due) {
         // 먼저 기록을 선점해 동시 실행·재시도에서 중복 발송을 막는다
         const { data: claimed } = await sb
-          .from('email_log').upsert({ user_id: p.user_id, key: a.key }, { onConflict: 'user_id,key', ignoreDuplicates: true })
+          .from('planner_email_log').upsert({ user_id: p.user_id, key: a.key }, { onConflict: 'user_id,key', ignoreDuplicates: true })
           .select('key');
         if (!claimed?.length) continue;
         try {
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
           report.sent++;
         } catch (e) {
           // 다음 실행(창 안)에서 다시 시도하도록 선점을 푼다
-          await sb.from('email_log').delete().eq('user_id', p.user_id).eq('key', a.key);
+          await sb.from('planner_email_log').delete().eq('user_id', p.user_id).eq('key', a.key);
           report.failed++;
           report.errors.push(String(e));
         }
@@ -100,6 +101,6 @@ Deno.serve(async (req) => {
   }
 
   // 오래된 발송 기록 정리
-  await sb.from('email_log').delete().lt('sent_at', new Date(now - 7 * 86400_000).toISOString());
+  await sb.from('planner_email_log').delete().lt('sent_at', new Date(now - 7 * 86400_000).toISOString());
   return Response.json(report);
 });

@@ -69,6 +69,21 @@ test('다른 기기에서 추가·삭제한 항목이 반영된다', () => {
   assert.equal(pendingPush(state!, p2, T2).length, 0);
 });
 
+test('서버 시각 형식(+00:00)·키 순서가 달라도 다시 올리지 않는다', () => {
+  const st = base();
+  const pushed = afterPush({}, pendingPush(st, {}, T2));
+  const t = st.tasks[0];
+  const reordered = Object.fromEntries(Object.entries(t).reverse());
+  const row: RemoteRow = { kind: 'task', id: 'a', deleted: false, updated_at: '2026-12-02T01:00:00+00:00', data: reordered };
+  const { state, pushed: p2 } = mergeRemote(st, pushed, [row]);
+  assert.equal(state, null);
+  assert.equal(pendingPush(st, p2, T2).length, 0);
+  // 새 기기: 로컬에 없던 항목을 받은 뒤에도 다시 올리지 않는다
+  const fresh = { ...st, tasks: [] };
+  const m = mergeRemote(fresh, {}, [row]);
+  assert.equal(pendingPush(m.state!, m.pushed, T2).filter((r) => r.kind === 'task').length, 0);
+});
+
 test('같은 행을 다시 받아도 변화 없음(멱등)', () => {
   const st = base();
   const pushed = afterPush({}, pendingPush(st, {}, T2));

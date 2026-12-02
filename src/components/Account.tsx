@@ -48,10 +48,10 @@ export function Account() {
           </form>
         ) : (
           <>
-            <p><strong>{sentTo}</strong>로 메일을 보냈어요. 메일의 링크를 이 브라우저에서 누르거나, 메일에 있는 6자리 코드를 입력하세요.</p>
+            <p><strong>{sentTo}</strong>로 메일을 보냈어요. 메일의 <strong>Sign in</strong> 링크를 이 브라우저에서 눌러 주세요. 메일에 숫자 코드가 있다면 아래에 입력해도 돼요.</p>
             <form className="quick-add" onSubmit={(e) => { e.preventDefault(); void run(() => verifyCode(sentTo, code.trim())); }}>
-              <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="6자리 코드" aria-label="인증 코드" />
-              <button className="btn-primary sm" disabled={busy || code.trim().length < 6}>확인</button>
+              <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="인증 코드" aria-label="인증 코드" />
+              <button className="btn-primary sm" disabled={busy || code.trim().length < 6 || code.trim().length > 10}>확인</button>
             </form>
             <button className="btn-text" onClick={() => { setSentTo(null); setCode(''); }}>다른 이메일로</button>
           </>

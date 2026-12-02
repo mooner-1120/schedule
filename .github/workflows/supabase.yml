@@ -3,7 +3,7 @@ name: Deploy Supabase (DB + email function)
 # 저장소 Settings → Secrets and variables → Actions 에
 #   Variables: SUPABASE_PROJECT_REF, EMAIL_FROM
 #   Secrets  : SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, RESEND_API_KEY, CRON_SECRET
-# 를 넣으면 supabase/ 폴더가 바뀔 때마다 DB 마이그레이션과 send-reminders 함수를 배포한다.
+# 를 넣으면 supabase/ 폴더가 바뀔 때마다 DB 마이그레이션과 planner-reminders 함수를 배포한다.
 on:
   push:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno test --no-lock --node-modules-dir=none supabase/functions/_shared/
-      - run: deno check --no-lock --node-modules-dir=none supabase/functions/send-reminders/index.ts
+      - run: deno check --no-lock --node-modules-dir=none supabase/functions/planner-reminders/index.ts
 
   deploy:
     needs: test
@@ -39,8 +39,8 @@ jobs:
       - name: Set function secrets
         run: |
           supabase secrets set --project-ref "$PROJECT_REF" \
-            RESEND_API_KEY="${{ secrets.RESEND_API_KEY }}" \
-            EMAIL_FROM="${{ vars.EMAIL_FROM }}" \
-            CRON_SECRET="${{ secrets.CRON_SECRET }}" \
-            APP_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
-      - run: supabase functions deploy send-reminders --project-ref "$PROJECT_REF" --no-verify-jwt
+            PLANNER_RESEND_API_KEY="${{ secrets.RESEND_API_KEY }}" \
+            PLANNER_EMAIL_FROM="${{ vars.EMAIL_FROM }}" \
+            PLANNER_CRON_SECRET="${{ secrets.CRON_SECRET }}" \
+            PLANNER_APP_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - run: supabase functions deploy planner-reminders --project-ref "$PROJECT_REF" --no-verify-jwt
