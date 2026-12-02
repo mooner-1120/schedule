@@ -1,8 +1,11 @@
 // 5분마다 pg_cron이 호출한다. 다가오는 할 일 알림을 이메일(Resend)로 보낸다.
-// 필요한 시크릿: PLANNER_RESEND_API_KEY, PLANNER_EMAIL_FROM, PLANNER_APP_URL, PLANNER_CRON_SECRET(권장)
+// 필요한 시크릿: PLANNER_EMAIL_FROM, PLANNER_APP_URL, PLANNER_CRON_SECRET(권장)
+//   발송: PLANNER_SMTP_USER + PLANNER_SMTP_PASS 가 있으면 SMTP(기본 smtp.naver.com:465),
+//         없으면 PLANNER_RESEND_API_KEY 로 Resend
 // (같은 프로젝트의 다른 앱 시크릿과 겹치지 않도록 PLANNER_ 접두사)
 // (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase가 자동으로 넣어 준다)
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import nodemailer from 'npm:nodemailer@6.9.16';
 import { emailAlertsBetween, type EmailAlert, type ReminderLike, type TaskLike } from '../_shared/emailAlerts.ts';
 
 /** 크론이 몇 분 늦거나 한 번 건너뛰어도 놓치지 않도록 넉넉한 창. 중복은 email_log로 막는다 */
@@ -32,8 +35,23 @@ function render(a: EmailAlert, appUrl: string) {
   return { subject, html, text };
 }
 
+let smtp: ReturnType<typeof nodemailer.createTransport> | null = null;
+
 async function sendEmail(to: string, a: EmailAlert) {
   const { subject, html, text } = render(a, env('PLANNER_APP_URL'));
+  const user = Deno.env.get('PLANNER_SMTP_USER');
+  const pass = Deno.env.get('PLANNER_SMTP_PASS');
+  if (user && pass) {
+    // Edge Function은 25·587 포트가 막혀 있어 465(SSL)를 쓴다
+    smtp ??= nodemailer.createTransport({
+      host: Deno.env.get('PLANNER_SMTP_HOST') ?? 'smtp.naver.com',
+      port: Number(Deno.env.get('PLANNER_SMTP_PORT') ?? 465),
+      secure: true,
+      auth: { user, pass },
+    });
+    await smtp.sendMail({ from: env('PLANNER_EMAIL_FROM'), to, subject, html, text });
+    return;
+  }
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env('PLANNER_RESEND_API_KEY')}`, 'Content-Type': 'application/json' },

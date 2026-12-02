@@ -35,7 +35,8 @@ VITE_SUPABASE_ANON_KEY=<anon public key>
 - Supabase 프로젝트 `abnrgvzmafxjomtzrmto` (도쿄). **다른 앱(schedule-checker)과 함께 쓰는 프로젝트**라 플래너의 모든 객체에 `planner_` 접두사를 붙였다.
   - 테이블 `planner_items`, `planner_profiles`, `planner_email_log` / 함수 `planner_push_items` / Edge Function `planner-reminders`
   - 크론 `planner-reminders` (5분마다), Vault 비밀 `planner_project_url`, `planner_cron_secret`
-  - 함수 시크릿 `PLANNER_RESEND_API_KEY`, `PLANNER_EMAIL_FROM`, `PLANNER_APP_URL`, `PLANNER_CRON_SECRET`
+  - 함수 시크릿 `PLANNER_EMAIL_FROM`, `PLANNER_APP_URL`, `PLANNER_CRON_SECRET`, 발송용 `PLANNER_SMTP_USER`·`PLANNER_SMTP_PASS`(네이버 SMTP, 465) — 없으면 `PLANNER_RESEND_API_KEY`로 Resend 발송
+  - 로그인 메일은 Authentication → SMTP의 네이버 SMTP로 발송 (같은 프로젝트의 다른 앱에도 적용)
   - Auth Redirect URLs에 `https://mooner-1120.github.io/schedule/**` 추가 (Site URL·메일 템플릿·SMTP는 다른 앱 것이라 그대로 둠)
 - 앱이 쓰는 주소와 공개(publishable) 키는 `.env.production`에 있다. 비밀 키는 절대 넣지 않는다.
 - Resend: 발송 전용 키 `study-planner (Supabase planner-reminders)`. 도메인 인증 전이라 `onboarding@resend.dev`로 **Resend 가입 이메일에게만** 보낼 수 있다.
