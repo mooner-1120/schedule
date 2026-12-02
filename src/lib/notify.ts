@@ -53,7 +53,7 @@ export function alertUser(title: string, body: string, tag?: string) {
   if (sound) chime();
   if (vibrate && 'vibrate' in navigator) navigator.vibrate([200, 100, 200, 100, 300]);
   if (notifySupported() && Notification.permission === 'granted') {
-    const opts: NotificationOptions = { body, tag, icon: '/icon.svg', badge: '/icon.svg' };
+    const opts: NotificationOptions = { body, tag, icon: `${import.meta.env.BASE_URL}icon-192.png`, badge: `${import.meta.env.BASE_URL}icon-192.png` };
     // 설치형(PWA)에서는 서비스 워커 알림이 더 안정적이다
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       navigator.serviceWorker.ready.then((r) => r.showNotification(title, opts)).catch(() => new Notification(title, opts));
